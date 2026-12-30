@@ -60,20 +60,31 @@ $got = (Get-FileHash -Algorithm SHA256 $ApkPath).Hash.ToLower()
 if ($got -ne $ApkSha256) { throw "Checksum mismatch for $ApkPath (got $got). Delete it and re-run." }
 
 Adb start-server | Out-Null
+
+# Ask for a watch IP up front, unless an address or serial was already given on the command line.
+if (-not $Serial -and -not $Connect -and -not $PairAddress) {
+  $addr = Read-Host "Enter watch IP address (e.g. 192.168.4.231) or press Enter to wait for USB"
+  if ($addr -and $addr.Trim()) { $Connect = $addr.Trim() }
+}
+
 if ($PairAddress) { Write-Host "Pairing with $PairAddress..."; Adb pair $PairAddress $PairCode | Out-Null }
-if ($Connect) { Write-Host "Connecting to $Connect over Wi-Fi..."; Adb connect $Connect | Out-Null }
+if ($Connect) {
+  if ($Connect -notmatch ":") { $Connect = "$($Connect):5555" }
+  Write-Host "Connecting to $Connect over Wi-Fi..."
+  $r = (Adb connect $Connect) | Out-String
+  Write-Host $r.Trim()
+  if ($r -notmatch "connected") {
+    Write-Warning "adb could not connect to $Connect. Check the IP, that the watch and this computer are on the same Wi-Fi, and that Wireless debugging or adb over network is on. Continuing to look for a USB device."
+  }
+  if (-not $Serial) { $Serial = $Connect }
+}
 
 if (-not $Serial) {
   $devs = @()
   for ($i = 0; $i -lt 60 -and $devs.Count -eq 0; $i++) {
     $devs = Get-Devices
     if ($devs.Count -eq 0) {
-      if ($i -eq 0) {
-        Write-Host "No authorized device yet. Plug the watch in by USB and accept the prompt,"
-        Write-Host "or on the watch open Developer options > Wireless debugging and enter its IP:PORT."
-        $addr = Read-Host "Wi-Fi IP:PORT (Enter to just wait for USB)"
-        if ($addr) { Adb connect $addr | Out-Null }
-      }
+      if ($i -eq 0) { Write-Host "Waiting for a USB device. Plug the watch in and accept the debugging prompt on it." }
       Start-Sleep -Seconds 2
     }
   }
@@ -97,7 +108,7 @@ if ($tt.Count) { Write-Host "TickTalk packages found: $($tt -join ', ')" }
 
 Write-Host "Installing pet app..."
 $before = @(Ash "pm list packages -3")
-$out = (Adb install -r $ApkPath) | Out-String
+$out = (Adb -s $Serial install -r $ApkPath) | Out-String
 if ($out -notmatch "Success") { throw "Install failed: $out" }
 if (-not $PackageName) {
   $PackageName = (Ash "pm list packages -3" | ForEach-Object { $_ -replace "^package:", "" } | Where-Object { $_ -match "critters" } | Select-Object -First 1)
