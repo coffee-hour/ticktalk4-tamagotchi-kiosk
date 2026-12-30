@@ -1,29 +1,30 @@
 # TickTalk 4 Tamagotchi Kiosk
 
-Sets a TickTalk 4 kids' watch up as a dedicated Tamagotchi device over ADB. It installs a Tamagotchi APK, disables the stock launcher, and makes the Tamagotchi the default HOME activity.
+Turns a TickTalk 4 kids' watch into a dedicated virtual pet device. Plug the watch in and run one command. The script installs the pet app from apk/kiosk.apk, disables the stock launcher, and makes the pet app the default home screen. It downloads adb automatically if it is not installed.
 
-## Requirements
-- Android platform-tools (adb) on PATH. Windows: https://developer.android.com/tools/releases/platform-tools
-- On the watch: Settings > About > tap Build number until Developer mode is on, then enable USB debugging. Plug in via USB and accept the RSA prompt.
-- A Tamagotchi APK you have the right to install, plus its package name and launcher activity.
+## One-liner
 
-## Windows (PowerShell), one-liner
-Run in PowerShell from the repo folder:
+Windows (PowerShell):
 ```
-powershell -ExecutionPolicy Bypass -File .\ticktalk4\setup-ticktalk4.ps1 -ApkPath "C:\path\tamagotchi.apk" -PackageName "com.example.tamagotchi" -ActivityName "com.example.tamagotchi/.MainActivity"
+git clone https://github.com/coffee-hour/ticktalk4-tamagotchi-kiosk.git; cd ticktalk4-tamagotchi-kiosk\ticktalk4; powershell -ExecutionPolicy Bypass -File .\setup-ticktalk4.ps1
 ```
 
-## Linux / macOS / WSL, one-liner
+Linux, macOS, or WSL:
 ```
-chmod +x ticktalk4/setup-ticktalk4.sh && ./ticktalk4/setup-ticktalk4.sh /path/tamagotchi.apk com.example.tamagotchi com.example.tamagotchi/.MainActivity
+git clone https://github.com/coffee-hour/ticktalk4-tamagotchi-kiosk.git && cd ticktalk4-tamagotchi-kiosk/ticktalk4 && chmod +x setup-ticktalk4.sh && ./setup-ticktalk4.sh
 ```
 
-## Finding the package and activity
-`aapt dump badging tamagotchi.apk` shows the package name and launchable-activity.
+## One-time watch setup
+Settings > About > tap Build number 7 times, then enable USB debugging in Developer options. Plug in by USB and tap Allow on the RSA prompt.
 
-## Notes
-- Replace the placeholder package and activity with the real values for your APK.
-- The script does not download an APK. Supply one you have legitimate access to.
-- Undo: `adb shell pm enable <original.launcher.package>` restores the disabled launcher.
-- Re-run after a factory reset.
-- Not yet tested on a physical TickTalk 4. The HOME-activity commands rely on Android's cmd package shell and may differ on this firmware.
+## Pet APK
+The script installs apk/kiosk.apk. The package and launcher activity are detected automatically after install, so no names need to be typed. The apk/ folder is empty in this repository. Add a pet APK you have the right to redistribute or install as apk/kiosk.apk before running. Until then the script stops with a clear message.
+
+## Overrides (optional)
+Set PKG and ACT (bash) or -PackageName and -ActivityName (PowerShell) to force a package or activity. Set APK to use a different file.
+
+## Undo
+Run `adb shell pm enable --user 0 <stock.launcher.package>` to restore the stock launcher. Re-running the script after a factory reset is required, since the watch clears these settings.
+
+## Status
+Not yet tested on a physical TickTalk 4. The HOME-activity commands (cmd package set-home-activity, pm disable-user) may behave differently on this firmware.
