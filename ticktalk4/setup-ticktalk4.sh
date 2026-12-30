@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # setup-ticktalk4.sh - Zero-argument setup: turns a TickTalk 4 watch into a dedicated pet kiosk over ADB (Linux/macOS/WSL).
+# Pet app: Critters Classic v0.1.0 (MIT, Desvelao/critters), downloaded from its GitHub release and SHA-256 verified.
 # Run with no arguments: ./setup-ticktalk4.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
+APK_URL="${APK_URL:-https://github.com/Desvelao/critters/releases/download/v0.1.0/critters-classic-0.1.0-5f2038b.apk}"
+APK_SHA256="${APK_SHA256:-6c3de0dac68d2d5d44162db8d655ed36051327e519d8f9a300719ace30422dfa}"
 APK="${APK:-$DIR/apk/kiosk.apk}"
 PKG="${PKG:-}"; ACT="${ACT:-}"
 
@@ -20,7 +23,13 @@ else
   ADB="$DIR/platform-tools/adb"
 fi
 
-[ -f "$APK" ] || { echo "No pet APK found at $APK. Place a FOSS virtual pet APK there as apk/kiosk.apk and re-run." >&2; exit 1; }
+if [ ! -f "$APK" ]; then
+  echo "Downloading pet app (Critters Classic v0.1.0)..."
+  mkdir -p "$(dirname "$APK")"
+  curl -fsSL "$APK_URL" -o "$APK"
+fi
+got=$( (sha256sum "$APK" 2>/dev/null || shasum -a 256 "$APK") | cut -d' ' -f1)
+[ "$got" = "$APK_SHA256" ] || { echo "Checksum mismatch for $APK (got $got). Delete it and re-run." >&2; exit 1; }
 
 echo "Waiting for TickTalk 4 (USB debugging on, accept the prompt on the watch)..."
 "$ADB" start-server >/dev/null 2>&1
@@ -36,7 +45,7 @@ home_of() { "$ADB" shell "cmd package resolve-activity --brief -a android.intent
 old="$(home_of)"
 before="$("$ADB" shell pm list packages -3 | tr -d '\r')"
 
-echo "Installing $APK ..."
+echo "Installing pet app..."
 out=$("$ADB" install -r "$APK" 2>&1 || true)
 echo "$out" | grep -q Success || { echo "Install failed: $out" >&2; exit 1; }
 
