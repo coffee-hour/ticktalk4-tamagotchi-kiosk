@@ -1,6 +1,9 @@
 # setup-ticktalk4.ps1 - Zero-argument setup: turns a TickTalk 4 watch into a dedicated pet kiosk over ADB (Windows).
+# Pet app: Critters Classic v0.1.0 (MIT, Desvelao/critters), downloaded from its GitHub release and SHA-256 verified.
 # Run with no arguments: powershell -ExecutionPolicy Bypass -File .\setup-ticktalk4.ps1
 param(
+  [string]$ApkUrl = "https://github.com/Desvelao/critters/releases/download/v0.1.0/critters-classic-0.1.0-5f2038b.apk",
+  [string]$ApkSha256 = "6c3de0dac68d2d5d44162db8d655ed36051327e519d8f9a300719ace30422dfa",
   [string]$ApkPath = (Join-Path $PSScriptRoot "apk\kiosk.apk"),
   [string]$PackageName = "",
   [string]$ActivityName = "",
@@ -26,8 +29,12 @@ $adb = Get-Adb
 function Adb { & $adb @args 2>$null }
 
 if (-not (Test-Path $ApkPath)) {
-  throw "No pet APK found at $ApkPath. Place a FOSS virtual pet APK there as apk\kiosk.apk and re-run."
+  Write-Host "Downloading pet app (Critters Classic v0.1.0)..."
+  New-Item -ItemType Directory -Force -Path (Split-Path $ApkPath) | Out-Null
+  Invoke-WebRequest -Uri $ApkUrl -OutFile $ApkPath
 }
+$got = (Get-FileHash -Algorithm SHA256 $ApkPath).Hash.ToLower()
+if ($got -ne $ApkSha256) { throw "Checksum mismatch for $ApkPath (got $got). Delete it and re-run." }
 
 Write-Host "Waiting for TickTalk 4 (USB debugging on, accept the prompt on the watch)..."
 Adb start-server | Out-Null
@@ -44,7 +51,7 @@ $oldLauncher = (($homeBefore -split "`n") | Where-Object { $_ -match "/" } | Sel
 $oldPkg = if ($oldLauncher) { ($oldLauncher.Trim() -split "/")[0] } else { "" }
 $before = (Adb shell "pm list packages -3") | Out-String
 
-Write-Host "Installing $ApkPath ..."
+Write-Host "Installing pet app..."
 $out = (Adb install -r $ApkPath) | Out-String
 if ($out -notmatch "Success") { throw "Install failed: $out" }
 
