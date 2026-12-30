@@ -26,7 +26,19 @@ function Get-Adb {
   return $local
 }
 $adb = Get-Adb
-function Adb { & $adb @args 2>$null }
+
+# adb writes normal status lines (for example "* daemon not running; starting now") to stderr.
+# Under Stop, PowerShell turns those into NativeCommandError, so this wrapper runs adb with Continue,
+# merges stderr into plain text, and checks results by output instead of by error records.
+function Adb {
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $adb @args 2>&1 | ForEach-Object { "$_" }
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
 
 if (-not (Test-Path $ApkPath)) {
   Write-Host "Downloading pet app (Critters Classic v0.1.0)..."
@@ -36,8 +48,10 @@ if (-not (Test-Path $ApkPath)) {
 $got = (Get-FileHash -Algorithm SHA256 $ApkPath).Hash.ToLower()
 if ($got -ne $ApkSha256) { throw "Checksum mismatch for $ApkPath (got $got). Delete it and re-run." }
 
-Write-Host "Waiting for TickTalk 4 (USB debugging on, accept the prompt on the watch)..."
+Write-Host "Starting adb server..."
 Adb start-server | Out-Null
+
+Write-Host "Waiting for TickTalk 4 (USB debugging on, accept the prompt on the watch)..."
 $state = ""
 for ($i = 0; $i -lt 60; $i++) {
   $state = (Adb get-state) | Out-String
@@ -46,7 +60,7 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if ($state.Trim() -ne "device") { throw "No authorized ADB device found. Check the cable and accept the debugging prompt." }
 
-$homeBefore = ((Adb shell "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME") | Out-String)
+$homeBefore = (Adb shell "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME") | Out-String
 $oldLauncher = (($homeBefore -split "`n") | Where-Object { $_ -match "/" } | Select-Object -Last 1)
 $oldPkg = if ($oldLauncher) { ($oldLauncher.Trim() -split "/")[0] } else { "" }
 $before = (Adb shell "pm list packages -3") | Out-String
